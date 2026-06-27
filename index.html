@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SnipText Pro - Modern Tabbed Code & Text Editor</title>
+    <meta name="description" content="A premium, fast, and feature-rich tabbed text editor and IDE helper in your browser. Features custom workspace explorer, dual themes, Python syntax highlighting, find tool, and auto-save.">
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Consolas&family=Outfit:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body class="theme-light">
+    <!-- Main Application Wrapper -->
+    <div id="app-container">
+        
+        <!-- Header / Toolbar -->
+        <header id="app-header">
+            <div class="logo-area">
+                <span class="logo-icon">📝</span>
+                <h1 id="app-title">SnipText Pro</h1>
+            </div>
+            
+            <nav id="toolbar" aria-label="Editor controls">
+                <div class="toolbar-group">
+                    <button id="btn-new-tab" class="toolbar-btn" title="Create a new document tab (Alt + N)">
+                        <span class="btn-icon">📄</span> New
+                    </button>
+                    <button id="btn-open-file" class="toolbar-btn" title="Open file from your computer (Alt + O)">
+                        <span class="btn-icon">📂</span> Open File
+                    </button>
+                    <button id="btn-save-file" class="toolbar-btn" title="Save active tab (Alt + S)">
+                        <span class="btn-icon">💾</span> Save
+                    </button>
+                </div>
+                
+                <div class="toolbar-separator"></div>
+                
+                <div class="toolbar-group">
+                    <button id="btn-cut" class="toolbar-btn" title="Cut selected text">
+                        <span class="btn-icon">✂️</span> Cut
+                    </button>
+                    <button id="btn-copy" class="toolbar-btn" title="Copy selected text">
+                        <span class="btn-icon">📋</span> Copy
+                    </button>
+                    <button id="btn-paste" class="toolbar-btn" title="Paste clipboard text">
+                        <span class="btn-icon">📝</span> Paste
+                    </button>
+                </div>
+                
+                <div class="toolbar-separator"></div>
+                
+                <div class="toolbar-group">
+                    <button id="btn-find" class="toolbar-btn" title="Find text in document (Alt + F)">
+                        <span class="btn-icon">🔍</span> Find
+                    </button>
+                    <button id="btn-insert-datetime" class="toolbar-btn" title="Insert current timestamp at cursor">
+                        <span class="btn-icon">🕒</span> Time
+                    </button>
+                </div>
+                
+                <div class="toolbar-spacer"></div>
+                
+                <button id="btn-theme-toggle" class="toolbar-btn theme-toggle-btn" title="Toggle Light & Dark theme">
+                    <span class="btn-icon">🌓</span> Theme
+                </button>
+            </nav>
+        </header>
+        
+        <!-- Main Workspace Area -->
+        <div id="workspace-container">
+            
+            <!-- Left Workspace Explorer Sidebar -->
+            <aside id="sidebar">
+                <button id="btn-open-workspace" class="workspace-btn">
+                    <span class="btn-icon">📁</span> Open Workspace Folder
+                </button>
+                
+                <div class="sidebar-header">
+                    <span class="sidebar-title">Workspace Files</span>
+                    <span id="workspace-name" class="workspace-name-label">Local Virtual Drive</span>
+                </div>
+                
+                <ul id="file-list" class="file-list-view">
+                    <!-- Files populated via JS -->
+                </ul>
+            </aside>
+            
+            <!-- Editor and Tab Container -->
+            <main id="main-editor">
+                <!-- Tab Control Bar -->
+                <div id="tab-bar-container">
+                    <div id="tab-bar" role="tablist">
+                        <!-- Dynamic tabs -->
+                    </div>
+                </div>
+                
+                <!-- Active Editor Canvas -->
+                <div id="editor-wrapper">
+                    <div class="editor-backdrop">
+                        <pre id="highlighting-code" aria-hidden="true"><code class="python"></code></pre>
+                    </div>
+                    <textarea id="editor-textarea" spellcheck="false" autocomplete="off" placeholder="Write code or text here..."></textarea>
+                </div>
+            </main>
+            
+        </div>
+        
+        <!-- Footer / Status Bar -->
+        <footer id="status-bar">
+            <div class="status-left">
+                <span id="status-message">Ready</span>
+            </div>
+            <div class="status-right">
+                <span id="status-auto-save" class="status-indicator">Auto-Save Active (5m)</span>
+                <span id="status-caret">Line 1, Column 1</span>
+            </div>
+        </footer>
+        
+    </div>
+
+    <!-- Find Utility Dialog Modal -->
+    <div id="find-modal" class="modal-overlay">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Find Text</h2>
+                <button id="btn-close-find" class="close-btn" aria-label="Close dialog">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="input-row">
+                    <label for="find-input">Find:</label>
+                    <input type="text" id="find-input" placeholder="Type search query...">
+                </div>
+                <div class="modal-actions">
+                    <span id="find-results-count">No matches</span>
+                    <button id="btn-do-find" class="modal-btn primary">Find All</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hidden File Input for browser opening -->
+    <input type="file" id="file-input-helper" style="display: none;">
+
+    <!-- Custom Script -->
+    <script src="app.js"></script>
+</body>
+</html>

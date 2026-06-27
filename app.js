@@ -1,0 +1,695 @@
+/* ==========================================================================
+   SnipText Pro JavaScript - Desktop-Grade IDE Web App Engine
+   ========================================================================== */
+
+document.addEventListener('DOMContentLoaded', () => {
+    // ---------------------------- State Management ---------------------------- //
+    let tabs = [];
+    let activeTabId = null;
+    let workspaceHandle = null;
+    let fileList = []; // Array of { name, handle } or { name, isVirtual: true }
+    
+    // Auto-save interval in milliseconds (300 seconds = 5 minutes)
+    const AUTO_SAVE_INTERVAL = 300000;
+    
+    // Virtual Workspace files (fallback when Directory Access API is not used/supported)
+    let virtualFiles = {
+        "example.py": "def greet(name):\n    # This is a sample Python script\n    message = f\"Hello, {name}! Welcome to SnipText Pro.\"\n    print(message)\n    return True\n\ngreet(\"Developer\")\n",
+        "notes.txt": "📝 SnipText Pro Web Notes\n\nFeatures to test:\n- Multi-tab management\n- Local Directory Access (click 'Open Workspace Folder')\n- Theme toggle\n- Real-time syntax highlighting for Python\n- Caret line/column status tracking\n- Find/Search text utility\n",
+        "factorial.py": "def factorial(n):\n    if n <= 1:\n        return 1\n    return n * factorial(n - 1)\n\nnum = 5\nprint(f\"The factorial of {num} is {factorial(num)}\")\n"
+    };
+
+    // ---------------------------- DOM References ---------------------------- //
+    const body = document.body;
+    const btnNewTab = document.getElementById('btn-new-tab');
+    const btnOpenFile = document.getElementById('btn-open-file');
+    const btnSaveFile = document.getElementById('btn-save-file');
+    const btnCut = document.getElementById('btn-cut');
+    const btnCopy = document.getElementById('btn-copy');
+    const btnPaste = document.getElementById('btn-paste');
+    const btnFind = document.getElementById('btn-find');
+    const btnInsertDatetime = document.getElementById('btn-insert-datetime');
+    const btnThemeToggle = document.getElementById('btn-theme-toggle');
+    const btnOpenWorkspace = document.getElementById('btn-open-workspace');
+    
+    const workspaceName = document.getElementById('workspace-name');
+    const fileListEl = document.getElementById('file-list');
+    const tabBar = document.getElementById('tab-bar');
+    
+    const editorTextarea = document.getElementById('editor-textarea');
+    const highlightCode = document.getElementById('highlighting-code');
+    const editorBackdrop = document.querySelector('.editor-backdrop');
+    
+    const statusMessage = document.getElementById('status-message');
+    const statusCaret = document.getElementById('status-caret');
+    
+    const findModal = document.getElementById('find-modal');
+    const findInput = document.getElementById('find-input');
+    const btnCloseFind = document.getElementById('btn-close-find');
+    const btnDoFind = document.getElementById('btn-do-find');
+    const findResultsCount = document.getElementById('find-results-count');
+    const fileInputHelper = document.getElementById('file-input-helper');
+
+    // ---------------------------- Python Keywords List ---------------------------- //
+    const pythonKeywords = [
+        'False', 'None', 'True', 'and', 'as', 'assert', 'async', 'await', 
+        'break', 'class', 'continue', 'def', 'del', 'elif', 'else', 'except', 
+        'finally', 'for', 'from', 'global', 'if', 'import', 'in', 'is', 
+        'lambda', 'nonlocal', 'not', 'or', 'pass', 'raise', 'return', 'try', 
+        'while', 'with', 'yield'
+    ];
+    
+    const pythonBuiltins = [
+        'print', 'len', 'range', 'str', 'int', 'float', 'list', 'dict', 'set', 
+        'tuple', 'open', 'type', 'dir', 'id', 'sum', 'min', 'max', 'abs', 
+        'enumerate', 'zip', 'map', 'filter', 'input', 'super'
+    ];
+
+    // ---------------------------- Syntax Highlighting Engine ---------------------------- //
+    function escapeHTML(text) {
+        return text
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    function highlightPython(text, searchWord = '') {
+        if (!text) return '&nbsp;';
+        
+        let escaped = escapeHTML(text);
+        
+        // 1. Highlight Strings ("..." and '...')
+        escaped = escaped.replace(/(&quot;[^\n]*?&quot;|&#039;[^\n]*?&#039;)/g, '<span class="token-string">$1</span>');
+        
+        // 2. Highlight Comments (#...)
+        // We match comments while avoiding matching inside already highlighted HTML tags
+        escaped = escaped.replace(/(^|[^"'])#([^\n]*)/g, '$1<span class="token-comment">#$2</span>');
+        
+        // 3. Highlight Numbers
+        escaped = escaped.replace(/\b(\d+(?:\.\d+)?)\b/g, '<span class="token-number">$1</span>');
+
+        // 4. Highlight Python Keywords
+        pythonKeywords.forEach(kw => {
+            const regex = new RegExp(`\\b${kw}\\b`, 'g');
+            escaped = escaped.replace(regex, `<span class="token-keyword">${kw}</span>`);
+        });
+
+        // 5. Highlight Python Built-in functions
+        pythonBuiltins.forEach(bi => {
+            const regex = new RegExp(`\\b${bi}\\b`, 'g');
+            escaped = escaped.replace(regex, `<span class="token-builtin">${bi}</span>`);
+        });
+        
+        // 6. Highlight function and class declarations
+        escaped = escaped.replace(/\b(def|class)\s+(\w+)\b/g, '$1 <span class="token-def">$2</span>');
+
+        // 7. Highlight Search Occurrences
+        if (searchWord) {
+            // Escape search word for regex
+            const escapedWord = searchWord.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
+            const searchRegex = new RegExp(`(${escapedWord})`, 'gi');
+            escaped = escaped.replace(searchRegex, '<span class="token-found">$1</span>');
+        }
+
+        return escaped;
+    }
+
+    function updateHighlighting() {
+        const text = editorTextarea.value;
+        const searchWord = findInput.value;
+        
+        // Render to backdrop
+        highlightCode.innerHTML = highlightPython(text, searchWord);
+    }
+
+    // Sync scroll of textarea and backdrop
+    editorTextarea.addEventListener('scroll', () => {
+        editorBackdrop.scrollTop = editorTextarea.scrollTop;
+        editorBackdrop.scrollLeft = editorTextarea.scrollLeft;
+    });
+
+    // ---------------------------- Caret Position Tracker ---------------------------- //
+    function updateCaretStatus() {
+        const text = editorTextarea.value;
+        const selectionStart = editorTextarea.selectionStart;
+        const textBeforeCaret = text.substring(0, selectionStart);
+        
+        const lines = textBeforeCaret.split('\n');
+        const currentLine = lines.length;
+        const currentCol = lines[lines.length - 1].length + 1;
+        
+        statusCaret.textContent = `Line ${currentLine}, Column ${currentCol}`;
+    }
+
+    // ---------------------------- Tab Controller ---------------------------- //
+    function renderTabs() {
+        tabBar.innerHTML = '';
+        tabs.forEach(tab => {
+            const tabEl = document.createElement('button');
+            tabEl.className = `editor-tab ${tab.id === activeTabId ? 'active' : ''}`;
+            tabEl.setAttribute('role', 'tab');
+            tabEl.setAttribute('aria-selected', tab.id === activeTabId);
+            
+            const titleSpan = document.createElement('span');
+            titleSpan.textContent = ` ${tab.title}${tab.isModified ? ' *' : ''} `;
+            tabEl.appendChild(titleSpan);
+            
+            const closeBtn = document.createElement('span');
+            closeBtn.className = 'tab-close-btn';
+            closeBtn.innerHTML = '&times;';
+            closeBtn.title = 'Close tab';
+            closeBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                closeTab(tab.id);
+            });
+            
+            tabEl.appendChild(closeBtn);
+            tabEl.addEventListener('click', () => switchTab(tab.id));
+            
+            tabBar.appendChild(tabEl);
+        });
+    }
+
+    function createNewTab(title = 'Untitled', content = '', fileHandle = null) {
+        const newId = Date.now().toString() + Math.random().toString(36).substr(2, 5);
+        const newTab = {
+            id: newId,
+            title: title,
+            content: content,
+            isModified: false,
+            handle: fileHandle
+        };
+        
+        tabs.push(newTab);
+        activeTabId = newId;
+        
+        renderTabs();
+        loadTabContent(newTab);
+        showStatusMessage(`Created tab: ${title}`);
+    }
+
+    function switchTab(tabId) {
+        if (activeTabId === tabId) return;
+        
+        // Save current text to active tab state
+        const currentTab = tabs.find(t => t.id === activeTabId);
+        if (currentTab) {
+            currentTab.content = editorTextarea.value;
+        }
+        
+        activeTabId = tabId;
+        const newActiveTab = tabs.find(t => t.id === activeTabId);
+        if (newActiveTab) {
+            loadTabContent(newActiveTab);
+        }
+        renderTabs();
+    }
+
+    function loadTabContent(tab) {
+        editorTextarea.value = tab.content;
+        editorTextarea.disabled = false;
+        updateHighlighting();
+        updateCaretStatus();
+        editorTextarea.focus();
+    }
+
+    function closeTab(tabId) {
+        const targetIndex = tabs.findIndex(t => t.id === tabId);
+        if (targetIndex === -1) return;
+        
+        const tab = tabs[targetIndex];
+        
+        if (tab.isModified) {
+            const confirmClose = confirm(`Do you want to save changes to "${tab.title}" before closing?`);
+            if (confirmClose) {
+                // Save and then close
+                saveTab(tab).then(() => {
+                    finalizeClose(tabId, targetIndex);
+                });
+                return;
+            }
+        }
+        
+        finalizeClose(tabId, targetIndex);
+    }
+
+    function finalizeClose(tabId, index) {
+        tabs.splice(index, 1);
+        
+        if (tabs.length === 0) {
+            createNewTab();
+        } else if (activeTabId === tabId) {
+            // Select the neighboring tab
+            const nextActiveIndex = Math.max(0, index - 1);
+            activeTabId = tabs[nextActiveIndex].id;
+            loadTabContent(tabs[nextActiveIndex]);
+        }
+        
+        renderTabs();
+    }
+
+    // ---------------------------- File Access and Directory Explorer ---------------------------- //
+    
+    // Load virtual file system items initially
+    function populateVirtualWorkspace() {
+        workspaceName.textContent = "Local Virtual Drive";
+        fileList = Object.keys(virtualFiles).map(name => ({
+            name: name,
+            isVirtual: true
+        }));
+        renderWorkspaceFiles();
+    }
+
+    function renderWorkspaceFiles() {
+        fileListEl.innerHTML = '';
+        if (fileList.length === 0) {
+            const emptyEl = document.createElement('li');
+            emptyEl.className = 'file-item-empty';
+            emptyEl.textContent = '(No files in this folder)';
+            fileListEl.appendChild(emptyEl);
+            return;
+        }
+
+        fileList.forEach(file => {
+            const li = document.createElement('li');
+            li.className = 'file-item';
+            
+            // Check if active tab is opened for this file
+            const tabForFile = tabs.find(t => {
+                if (file.isVirtual) {
+                    return t.title === file.name && !t.handle;
+                } else if (t.handle && file.handle) {
+                    return t.handle.name === file.handle.name;
+                }
+                return false;
+            });
+            if (tabForFile && tabForFile.id === activeTabId) {
+                li.classList.add('active');
+            }
+
+            li.innerHTML = `<span>📄</span> ${file.name}`;
+            li.addEventListener('dblclick', () => openWorkspaceFile(file));
+            fileListEl.appendChild(li);
+        });
+    }
+
+    async function openWorkspaceFile(file) {
+        // If already open, switch to that tab
+        const openTab = tabs.find(t => {
+            if (file.isVirtual) {
+                return t.title === file.name && !t.handle;
+            } else if (t.handle && file.handle) {
+                return t.handle.name === file.handle.name;
+            }
+            return false;
+        });
+
+        if (openTab) {
+            switchTab(openTab.id);
+            return;
+        }
+
+        if (file.isVirtual) {
+            createNewTab(file.name, virtualFiles[file.name]);
+        } else {
+            try {
+                const loadedFile = await file.handle.getFile();
+                const content = await loadedFile.text();
+                createNewTab(file.name, content, file.handle);
+            } catch (err) {
+                alert(`Failed to read file: ${err.message}`);
+            }
+        }
+        renderWorkspaceFiles();
+    }
+
+    // Directory Browser Action
+    btnOpenWorkspace.addEventListener('click', async () => {
+        try {
+            if (typeof window.showDirectoryPicker !== 'function') {
+                alert("Directory Access API is not supported in this browser. Showing virtual folder instead.");
+                populateVirtualWorkspace();
+                return;
+            }
+            
+            const handle = await window.showDirectoryPicker();
+            workspaceHandle = handle;
+            workspaceName.textContent = handle.name;
+            fileList = [];
+            
+            for await (const entry of handle.values()) {
+                if (entry.kind === 'file') {
+                    // Hide workspace runtime binary files / scripts / git folders
+                    if (entry.name === 'SnipText_Pro.py' || entry.name === 'SnipText-Pro.py' || entry.name === 'main.py' || entry.name.startsWith('.')) {
+                        continue;
+                    }
+                    fileList.push({
+                        name: entry.name,
+                        handle: entry,
+                        isVirtual: false
+                    });
+                }
+            }
+            
+            // Sort files alphabetically
+            fileList.sort((a, b) => a.name.localeCompare(b.name));
+            renderWorkspaceFiles();
+            showStatusMessage(`Workspace directory loaded: ${handle.name}`);
+        } catch (err) {
+            if (err.name !== 'AbortError') {
+                console.error(err);
+                alert(`Error opening workspace: ${err.message}`);
+            }
+        }
+    });
+
+    // Individual file opening helper
+    btnOpenFile.addEventListener('click', () => {
+        if (typeof window.showOpenFilePicker === 'function') {
+            window.showOpenFilePicker({
+                types: [{
+                    description: 'Text Files',
+                    accept: {
+                        'text/plain': ['.txt', '.py', '.js', '.css', '.html', '.md']
+                    }
+                }],
+                multiple: false
+            }).then(async ([handle]) => {
+                const file = await handle.getFile();
+                const text = await file.text();
+                createNewTab(file.name, text, handle);
+            }).catch(err => {
+                if (err.name !== 'AbortError') alert(err.message);
+            });
+        } else {
+            // Fallback for standard files
+            fileInputHelper.click();
+        }
+    });
+
+    fileInputHelper.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (file) {
+            const reader = new FileReader();
+            reader.onload = (evt) => {
+                createNewTab(file.name, evt.target.result);
+            };
+            reader.readAsText(file);
+        }
+    });
+
+    // ---------------------------- Save Actions ---------------------------- //
+    async function saveTab(tab) {
+        // Sync textarea with state if it's the active tab
+        if (tab.id === activeTabId) {
+            tab.content = editorTextarea.value;
+        }
+
+        if (tab.handle) {
+            try {
+                const writable = await tab.handle.createWritable();
+                await writable.write(tab.content);
+                await writable.close();
+                tab.isModified = false;
+                showStatusMessage(`Saved: ${tab.title}`);
+                renderTabs();
+                return true;
+            } catch (err) {
+                console.error(err);
+                alert(`Error writing to local file: ${err.message}. Saving via fallback instead.`);
+            }
+        }
+
+        // Show save picker or direct download fallback
+        if (typeof window.showSaveFilePicker === 'function') {
+            try {
+                const handle = await window.showSaveFilePicker({
+                    suggestedName: tab.title,
+                    types: [{
+                        description: 'Text Files',
+                        accept: { 'text/plain': ['.txt', '.py'] }
+                    }]
+                });
+                const writable = await handle.createWritable();
+                await writable.write(tab.content);
+                await writable.close();
+                
+                tab.handle = handle;
+                tab.title = handle.name;
+                tab.isModified = false;
+                
+                // Add to active explorer listing if applicable
+                if (!workspaceHandle) {
+                    fileList.push({ name: handle.name, handle: handle, isVirtual: false });
+                    renderWorkspaceFiles();
+                }
+                
+                showStatusMessage(`Saved: ${tab.title}`);
+                renderTabs();
+                return true;
+            } catch (err) {
+                if (err.name !== 'AbortError') alert(err.message);
+                return false;
+            }
+        } else {
+            // Trigger standard browser download link
+            try {
+                const blob = new Blob([tab.content], { type: 'text/plain;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = tab.title.includes('.') ? tab.title : `${tab.title}.txt`;
+                a.click();
+                URL.revokeObjectURL(url);
+                
+                tab.isModified = false;
+                showStatusMessage(`File download triggered: ${tab.title}`);
+                renderTabs();
+                return true;
+            } catch (err) {
+                alert(`Download save failed: ${err.message}`);
+                return false;
+            }
+        }
+    }
+
+    btnSaveFile.addEventListener('click', () => {
+        const activeTab = tabs.find(t => t.id === activeTabId);
+        if (activeTab) {
+            saveTab(activeTab);
+        }
+    });
+
+    // ---------------------------- Keyboard & Cursor Bindings ---------------------------- //
+    editorTextarea.addEventListener('input', () => {
+        const activeTab = tabs.find(t => t.id === activeTabId);
+        if (activeTab) {
+            if (!activeTab.isModified) {
+                activeTab.isModified = true;
+                renderTabs();
+            }
+        }
+        updateHighlighting();
+        updateCaretStatus();
+    });
+
+    editorTextarea.addEventListener('keyup', updateCaretStatus);
+    editorTextarea.addEventListener('click', updateCaretStatus);
+
+    // Support indenting with Tab key inside textarea
+    editorTextarea.addEventListener('keydown', (e) => {
+        if (e.key === 'Tab') {
+            e.preventDefault();
+            const start = editorTextarea.selectionStart;
+            const end = editorTextarea.selectionEnd;
+            const value = editorTextarea.value;
+            
+            editorTextarea.value = value.substring(0, start) + "    " + value.substring(end);
+            editorTextarea.selectionStart = editorTextarea.selectionEnd = start + 4;
+            
+            // Trigger input handlers
+            const activeTab = tabs.find(t => t.id === activeTabId);
+            if (activeTab && !activeTab.isModified) {
+                activeTab.isModified = true;
+                renderTabs();
+            }
+            updateHighlighting();
+        }
+    });
+
+    // Keyboard Shortcuts
+    window.addEventListener('keydown', (e) => {
+        // Alt + N: New tab
+        if (e.altKey && e.key.toLowerCase() === 'n') {
+            e.preventDefault();
+            createNewTab();
+        }
+        // Alt + O: Open file
+        if (e.altKey && e.key.toLowerCase() === 'o') {
+            e.preventDefault();
+            btnOpenFile.click();
+        }
+        // Alt + S: Save file
+        if (e.altKey && e.key.toLowerCase() === 's') {
+            e.preventDefault();
+            btnSaveFile.click();
+        }
+        // Alt + F: Find
+        if (e.altKey && e.key.toLowerCase() === 'f') {
+            e.preventDefault();
+            btnFind.click();
+        }
+    });
+
+    // Clipboard simulations (web security does not allow direct paste without permissions, so we fall back to native operations)
+    btnCut.addEventListener('click', () => {
+        editorTextarea.focus();
+        document.execCommand('cut');
+        showStatusMessage("Cut text");
+    });
+    
+    btnCopy.addEventListener('click', () => {
+        editorTextarea.focus();
+        document.execCommand('copy');
+        showStatusMessage("Copied text to clipboard");
+    });
+    
+    btnPaste.addEventListener('click', () => {
+        editorTextarea.focus();
+        navigator.clipboard.readText().then(text => {
+            const start = editorTextarea.selectionStart;
+            const end = editorTextarea.selectionEnd;
+            const val = editorTextarea.value;
+            editorTextarea.value = val.substring(0, start) + text + val.substring(end);
+            updateHighlighting();
+            showStatusMessage("Pasted text");
+        }).catch(err => {
+            alert("To paste, please use Ctrl+V / Cmd+V shortcuts inside the editor canvas.");
+        });
+    });
+
+    // Date/Time Stamp
+    btnInsertDatetime.addEventListener('click', () => {
+        const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 19);
+        const start = editorTextarea.selectionStart;
+        const end = editorTextarea.selectionEnd;
+        const val = editorTextarea.value;
+        
+        editorTextarea.value = val.substring(0, start) + nowStr + val.substring(end);
+        editorTextarea.selectionStart = editorTextarea.selectionEnd = start + nowStr.length;
+        
+        const activeTab = tabs.find(t => t.id === activeTabId);
+        if (activeTab && !activeTab.isModified) {
+            activeTab.isModified = true;
+            renderTabs();
+        }
+        updateHighlighting();
+        editorTextarea.focus();
+    });
+
+    // ---------------------------- Find Utility ---------------------------- //
+    btnFind.addEventListener('click', () => {
+        findModal.classList.add('open');
+        findInput.focus();
+    });
+
+    btnCloseFind.addEventListener('click', () => {
+        findModal.classList.remove('open');
+        updateHighlighting();
+    });
+
+    btnDoFind.addEventListener('click', () => {
+        const query = findInput.value;
+        if (!query) {
+            findResultsCount.textContent = 'No matches';
+            updateHighlighting();
+            return;
+        }
+
+        const text = editorTextarea.value;
+        const regex = new RegExp(query.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&'), 'gi');
+        const matches = text.match(regex);
+        
+        if (matches) {
+            findResultsCount.textContent = `${matches.length} matches found`;
+        } else {
+            findResultsCount.textContent = '0 matches found';
+        }
+        
+        updateHighlighting();
+    });
+
+    findInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') {
+            btnDoFind.click();
+        }
+    });
+
+    // Close modal on escape
+    window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && findModal.classList.contains('open')) {
+            btnCloseFind.click();
+        }
+    });
+
+    // ---------------------------- Theme Toggle Engine ---------------------------- //
+    function toggleTheme() {
+        const isDark = body.classList.contains('theme-dark');
+        if (isDark) {
+            body.classList.replace('theme-dark', 'theme-light');
+            localStorage.setItem('sniptext-theme', 'light');
+        } else {
+            body.classList.replace('theme-light', 'theme-dark');
+            localStorage.setItem('sniptext-theme', 'dark');
+        }
+    }
+
+    btnThemeToggle.addEventListener('click', toggleTheme);
+
+    // Initial theme detection
+    const savedTheme = localStorage.getItem('sniptext-theme');
+    if (savedTheme === 'dark') {
+        body.classList.replace('theme-light', 'theme-dark');
+    }
+
+    // ---------------------------- Asynchronous Auto-Save ---------------------------- //
+    function runAutoSave() {
+        // Sync active tab text content
+        const activeTab = tabs.find(t => t.id === activeTabId);
+        if (activeTab) {
+            activeTab.content = editorTextarea.value;
+        }
+
+        // Loop through all tabs
+        tabs.forEach(tab => {
+            if (tab.isModified) {
+                // If it has a local file handle, save it back quietly
+                if (tab.handle) {
+                    saveTab(tab);
+                } else {
+                    // For unsaved tabs, write to browser LocalStorage draft so users don't lose work
+                    localStorage.setItem(`sniptext-draft-${tab.title}`, tab.content);
+                    showStatusMessage(`Auto-saved draft: ${tab.title}`);
+                }
+            }
+        });
+    }
+
+    setInterval(runAutoSave, AUTO_SAVE_INTERVAL);
+
+    // ---------------------------- System Status Messages ---------------------------- //
+    function showStatusMessage(msg) {
+        statusMessage.textContent = msg;
+        setTimeout(() => {
+            if (statusMessage.textContent === msg) {
+                statusMessage.textContent = 'Ready';
+            }
+        }, 5000);
+    }
+
+    // ---------------------------- App Initialization ---------------------------- //
+    populateVirtualWorkspace();
+    createNewTab('Untitled', "def main():\n    print(\"Welcome to SnipText Pro!\")\n\nif __name__ == '__main__':\n    main()\n");
+});
