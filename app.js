@@ -42,6 +42,10 @@ document.addEventListener('DOMContentLoaded', () => {
     
     const statusMessage = document.getElementById('status-message');
     const statusCaret = document.getElementById('status-caret');
+    const statusCounts = document.getElementById('status-counts');
+    const lineNumbers = document.getElementById('line-numbers');
+    const toastContainer = document.getElementById('toast-container');
+    const cursorGlow = document.getElementById('cursor-glow');
     
     const findModal = document.getElementById('find-modal');
     const findInput = document.getElementById('find-input');
@@ -131,11 +135,30 @@ document.addEventListener('DOMContentLoaded', () => {
         highlightCode.innerHTML = highlightPython(text, searchWord);
     }
 
-    // Sync scroll of textarea and backdrop
+    // Sync scroll of textarea, backdrop, and line numbers
     editorTextarea.addEventListener('scroll', () => {
         editorBackdrop.scrollTop = editorTextarea.scrollTop;
         editorBackdrop.scrollLeft = editorTextarea.scrollLeft;
+        if (lineNumbers) lineNumbers.scrollTop = editorTextarea.scrollTop;
     });
+
+    function updateLineNumbers() {
+        if (!lineNumbers) return;
+        const lineCount = Math.max(1, editorTextarea.value.split('\n').length);
+        let nums = '';
+        for (let i = 1; i <= lineCount; i++) {
+            nums += i + (i < lineCount ? '\n' : '');
+        }
+        lineNumbers.textContent = nums;
+    }
+
+    function updateCounts() {
+        if (!statusCounts) return;
+        const text = editorTextarea.value;
+        const chars = text.length;
+        const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+        statusCounts.textContent = `${words} ${words === 1 ? 'word' : 'words'}, ${chars} ${chars === 1 ? 'char' : 'chars'}`;
+    }
 
     // ---------------------------- Caret Position Tracker ---------------------------- //
     function updateCaretStatus() {
@@ -218,6 +241,8 @@ document.addEventListener('DOMContentLoaded', () => {
         editorTextarea.value = tab.content;
         editorTextarea.disabled = false;
         updateHighlighting();
+        updateLineNumbers();
+        updateCounts();
         updateCaretStatus();
         editorTextarea.focus();
     }
@@ -499,6 +524,8 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
         updateHighlighting();
+        updateLineNumbers();
+        updateCounts();
         updateCaretStatus();
     });
 
@@ -686,9 +713,34 @@ document.addEventListener('DOMContentLoaded', () => {
 
     setInterval(runAutoSave, AUTO_SAVE_INTERVAL);
 
-    // ---------------------------- System Status Messages ---------------------------- //
+    // ---------------------------- System Status Messages & Toasts ---------------------------- //
     function showStatusMessage(msg) {
         statusMessage.textContent = msg;
+        if (toastContainer) {
+            const toast = document.createElement('div');
+            toast.className = 'toast';
+            toast.textContent = msg;
+            toastContainer.appendChild(toast);
+
+            if (window.gsap) {
+                gsap.fromTo(
+                    toast,
+                    { y: 14, opacity: 0, scale: 0.96 },
+                    { y: 0, opacity: 1, scale: 1, duration: 0.25, ease: 'power3.out' }
+                );
+                setTimeout(() => {
+                    gsap.to(toast, {
+                        y: 10,
+                        opacity: 0,
+                        duration: 0.25,
+                        ease: 'power2.in',
+                        onComplete: () => toast.remove()
+                    });
+                }, 2600);
+            } else {
+                setTimeout(() => toast.remove(), 2800);
+            }
+        }
         setTimeout(() => {
             if (statusMessage.textContent === msg) {
                 statusMessage.textContent = 'Ready';
@@ -696,7 +748,78 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 5000);
     }
 
+    // ---------------------------- GSAP 3.15.1 Motion & Cursor Effects ---------------------------- //
+    function initAnimations() {
+        if (!window.gsap) return;
+        const mm = gsap.matchMedia();
+
+        mm.add('(prefers-reduced-motion: no-preference)', () => {
+            const ctx = gsap.context(() => {
+                // Entrance choreography
+                gsap.from('#app-header', { y: -14, opacity: 0, duration: 0.45, ease: 'power3.out' });
+                gsap.from('.toolbar-btn', { y: -8, opacity: 0, duration: 0.35, stagger: 0.03, ease: 'power2.out', clearProps: 'transform' });
+                gsap.from('#sidebar', { x: -18, opacity: 0, duration: 0.45, delay: 0.08, ease: 'power3.out' });
+                gsap.from('#main-editor', { opacity: 0, duration: 0.45, delay: 0.12, ease: 'power2.out' });
+
+                // Smooth mouse cursor glow using gsap.quickTo
+                if (cursorGlow) {
+                    const xTo = gsap.quickTo(cursorGlow, 'x', { duration: 0.35, ease: 'power3.out' });
+                    const yTo = gsap.quickTo(cursorGlow, 'y', { duration: 0.35, ease: 'power3.out' });
+                    window.addEventListener('mousemove', (e) => {
+                        xTo(e.clientX);
+                        yTo(e.clientY);
+                    }, { passive: true });
+                }
+
+                // Button hover sheen, tactile press & ripple
+                const buttons = document.querySelectorAll('.toolbar-btn, .workspace-btn, .modal-btn');
+                buttons.forEach(btn => {
+                    btn.addEventListener('mousemove', (e) => {
+                        const rect = btn.getBoundingClientRect();
+                        btn.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+                        btn.style.setProperty('--my', `${e.clientY - rect.top}px`);
+                    });
+                    btn.addEventListener('mouseenter', () => {
+                        gsap.to(btn, { y: -1, duration: 0.16, ease: 'power2.out' });
+                    });
+                    btn.addEventListener('mouseleave', () => {
+                        gsap.to(btn, { y: 0, scale: 1, duration: 0.2, ease: 'power2.out' });
+                    });
+                    btn.addEventListener('mousedown', (e) => {
+                        gsap.to(btn, { scale: 0.96, duration: 0.08, ease: 'power2.out' });
+                        const rect = btn.getBoundingClientRect();
+                        const ripple = document.createElement('span');
+                        ripple.className = 'btn-ripple';
+                        const size = Math.max(rect.width, rect.height);
+                        ripple.style.width = ripple.style.height = `${size}px`;
+                        ripple.style.left = `${e.clientX - rect.left - size / 2}px`;
+                        ripple.style.top = `${e.clientY - rect.top - size / 2}px`;
+                        btn.appendChild(ripple);
+                        setTimeout(() => ripple.remove(), 600);
+                    });
+                    btn.addEventListener('mouseup', () => {
+                        gsap.to(btn, { scale: 1, duration: 0.16, ease: 'back.out(2)' });
+                    });
+                });
+
+                // Spin theme toggle icon on click
+                btnThemeToggle.addEventListener('click', () => {
+                    const icon = btnThemeToggle.querySelector('.btn-icon');
+                    if (icon) {
+                        gsap.fromTo(icon, { rotation: 0 }, { rotation: 360, duration: 0.5, ease: 'power2.out' });
+                    }
+                });
+            });
+            return () => ctx.revert();
+        });
+
+        mm.add('(prefers-reduced-motion: reduce)', () => {
+            if (cursorGlow) cursorGlow.style.display = 'none';
+        });
+    }
+
     // ---------------------------- App Initialization ---------------------------- //
     populateVirtualWorkspace();
     createNewTab('Untitled', "def main():\n    print(\"Welcome to SnipText Pro!\")\n\nif __name__ == '__main__':\n    main()\n");
+    initAnimations();
 });
