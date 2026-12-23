@@ -423,6 +423,7 @@ body, html {
     background-color: var(--bg-widget);
     pointer-events: none;
     color: var(--fg-main);
+    white-space: normal;
 }
 
 .editor-backdrop pre {
@@ -431,7 +432,7 @@ body, html {
     font-family: inherit;
     font-size: inherit;
     line-height: inherit;
-    white-space: inherit;
+    white-space: pre;
 }
 
 .editor-backdrop code {

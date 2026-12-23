@@ -85,8 +85,9 @@ def close_tab(event):
                 f"Do you want to save changes to {file_name} before closing?"
             )
             
-            if choice is True: 
-                save_file(specific_tab=tab_id)
+            if choice is True:
+                if not save_file(specific_tab=tab_id):
+                    return
             elif choice is False: 
                 pass 
             else: 
@@ -108,7 +109,9 @@ def auto_save():
         if path:
             try:
                 text_widget = tab_control.nametowidget(tab_id).text_area
-                content = text_widget.get("1.0", END)
+                if not text_widget.edit_modified():
+                    continue
+                content = text_widget.get("1.0", "end-1c")
                 with open(path, "w", encoding="utf-8") as f:
                     f.write(content)
                 text_widget.edit_modified(False) 
@@ -221,8 +224,12 @@ def open_path(path):
                 tab_control.select(id_check)
                 return
 
-        with open(path, "r", encoding="utf-8") as file:
-            content = file.read()
+        try:
+            with open(path, "r", encoding="utf-8") as file:
+                content = file.read()
+        except Exception as e:
+            messagebox.showerror("Error", f"Could not open file: {e}")
+            return
         add_tab_with_close(os.path.basename(path), path)
         txt = get_current_text()
         if txt:
@@ -278,7 +285,7 @@ def highlight_syntax(text):
     for kw in keyword.kwlist:
         start = "1.0"
         while True:
-            start = text.search(rf'\b{kw}\b', start, stopindex=END, regexp=True)
+            start = text.search(rf'\m{kw}\M', start, stopindex=END, regexp=True)
             if not start:
                 break
             end = f"{start}+{len(kw)}c"
@@ -330,7 +337,7 @@ def open_file():
 
 def save_file(specific_tab=None):
     target_tab = specific_tab if specific_tab else tab_control.select()
-    if not target_tab: return
+    if not target_tab: return False
     
     text_widget = tab_control.nametowidget(target_tab).text_area
     path = current_file_paths.get(str(target_tab))
@@ -340,15 +347,18 @@ def save_file(specific_tab=None):
     
     if path:
         try:
-            content = text_widget.get(1.0, END)
+            content = text_widget.get("1.0", "end-1c")
             with open(path, "w", encoding="utf-8") as f:
                 f.write(content)
             current_file_paths[str(target_tab)] = path
             tab_control.tab(target_tab, text=f" {os.path.basename(path)} ")
             text_widget.edit_modified(False) 
             populate_file_list()
+            return True
         except Exception as e:
             messagebox.showerror("Error", f"Could not save file: {e}")
+            return False
+    return False
 
 def cut(): 
     txt = get_current_text()

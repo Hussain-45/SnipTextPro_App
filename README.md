@@ -1,110 +1,112 @@
 # 📝 SnipText Pro Workspace
 
-A modern, fast, and feature-rich tabbed text editor and IDE helper built with Python and Tkinter. Designed for developers and writers who need a clean, distraction-free environment with workspace-level file explorer support, Python syntax highlighting, automatic saving, and theme customization.
+A fast, lightweight, and distraction-free tabbed text and code editor available as both a **Windows/Cross-Platform Desktop App** (Python + Tkinter, zero third-party dependencies) and a **Browser-Based Web App** (HTML, CSS, JavaScript).
 
 ---
 
 ## 🌟 Key Features
 
-*   **🗂️ Tabbed Workspace Canvas**: Open and edit multiple files concurrently in a clean, tabbed panel layout.
-*   **📁 Workspace Explorer Sidebar**: Easily browse and double-click to open files within your designated active folder. Runtime editor applications and binary dependencies are filtered out automatically.
-*   **🌓 Dual Themes (Light & Dark)**: Toggle seamlessly between two beautiful, hand-curated themes (Notepad Pro Palette):
-    *   *Light Theme*: Crisp pristine white canvas with professional blue accents.
-    *   *Dark Theme*: Deep Obsidian black canvas with modern emerald-green accents.
-*   **💾 Auto-Save Engine**: Runs quietly in the background, auto-saving your active file edits every 300 seconds (5 minutes) so you never lose your progress.
-*   **🐍 Python Syntax Highlighting**: Real-time keyword parsing that colorizes Python keywords utilizing Python's built-in `keyword` library.
-*   **🔍 Interactive Find Tool**: Scan and highlight every matching query occurrence within the active file using the accent color of the theme.
-*   **🕒 Time & Date Stamp**: Instantly insert a timestamp (`YYYY-MM-DD HH:MM:SS`) at your cursor position with a single click.
-*   **📍 Precision Status Bar**: Real-time caret position tracking (`Line X, Column Y`) at the bottom of the editor.
-*   **🖱️ Custom Context Menu**: Quick right-click access to standard actions like Cut, Copy, Paste, and Find.
+*   **🗂️ Tabbed Workspace Canvas**: Open, switch between, and edit multiple files concurrently in a clean tabbed interface.
+*   **📁 Workspace Explorer Sidebar**: Browse and open files directly from your active folder. Runtime scripts and binary/system items are filtered automatically.
+*   **🌓 Dual Themes (Light & Dark)**: Switch seamlessly between:
+    *   *Light Theme*: Crisp white canvas with blue accents.
+    *   *Dark Theme*: Deep dark canvas with emerald-green accents.
+*   **💾 Auto-Save Engine**: Automatically saves modified files every **300 seconds (5 minutes)** in the background (and saves drafts locally in the web version).
+*   **🐍 Python Syntax Highlighting**: Real-time keyword highlighting for Python code (plus strings, comments, numbers, built-ins, and definitions in the web app).
+*   **🔍 Interactive Find Tool**: Search and highlight all matching occurrences in the active document.
+*   **🕒 Time & Date Stamp**: Insert the current timestamp (`YYYY-MM-DD HH:MM:SS`) at the cursor position with one click.
+*   **📍 Precision Status Bar**: Live caret tracking (`Line X, Column Y`) at the bottom of the editor.
+*   **🖱️ Context Menu & Shortcuts**: Right-click menu for Cut, Copy, Paste, and Find (plus `Alt+N`, `Alt+O`, `Alt+S`, and `Alt+F` shortcuts in the web app).
+*   **🛡️ Safe Tab Closing**: Prompts you to save changes before closing a modified tab, and cancels closing if you cancel the save dialog.
 
 ---
 
-## 🛠️ How It Works (Technical Architecture)
+## ⬇️ How to Download & Use
 
-`SnipText Pro` is engineered with clean, modular blocks using Python's native GUI framework, **Tkinter**, requiring zero third-party dependencies.
+### Option 1: Download the Windows App (`.exe` — No Python Required)
+1. Go to the **Releases** page of this repository:
+   `https://github.com/Hussain-45/SnipTextPro_App/releases`
+2. Download the latest `SnipTextPro.exe` asset.
+3. Double-click `SnipTextPro.exe` to launch immediately.
 
-1.  **GUI Core (`tkinter` & `ttk`)**:
-    *   The layout is structured using a top `Frame` for the toolbar controls, a left `Frame` for the directory list, and a central `ttk.Notebook` container for multi-tab management.
-    *   Dynamic styles are applied via `ttk.Style` to customize notebook tabs and borders to match the selected theme.
-2.  **State Management**:
-    *   `current_file_paths`: A dictionary linking individual notebook tab instances to their absolute local file paths on disk.
-    *   `current_workspace_dir`: Remembers the current active directory path to keep the Workspace Explorer populated.
-3.  **Background Auto-Save**:
-    *   Implements an asynchronous non-blocking loop utilizing Tkinter's `.after()` handler to regularly inspect modified states and save changes to disk safely without interrupting typing.
-4.  **Modified Flags & Warnings**:
-    *   Uses Tkinter's native `edit_modified()` property to detect changes in text widgets. When you attempt to close a modified tab (by double-clicking), the app prompts you to save changes.
+> *Note*: If Windows SmartScreen displays a prompt for an unsigned app, click **More info → Run anyway** (only if you trust the download from this repository).
+
+### Option 2: Run the Desktop App from Source
+Requires **Python 3.x** (no external packages needed).
+
+1. Clone the repository:
+   ```bash
+   git clone https://github.com/Hussain-45/SnipTextPro_App.git
+   cd SnipTextPro_App
+   ```
+2. Run the app:
+   ```bash
+   python SnipText_Pro.py
+   ```
+   *(On Linux, install Tkinter if missing: `sudo apt-get install python3-tk`)*
+
+### Option 3: Use the Web App (No Install)
+Open `index.html` in any modern web browser (Chrome, Edge, Firefox, Safari) to use the browser version with a built-in virtual workspace or local folder access.
+
+---
+
+## 📦 Building the Standalone `.exe` (Windows)
+
+If you want to compile `SnipTextPro.exe` yourself using the included PyInstaller spec file (`SnipTextPro.spec`):
+
+1. Install PyInstaller:
+   ```bash
+   pip install pyinstaller
+   ```
+2. Build the executable:
+   ```bash
+   pyinstaller SnipTextPro.spec
+   ```
+3. Find the compiled app at `dist/SnipTextPro.exe`.
+
+---
+
+## 🛠️ Technical Architecture
+
+| Version | Stack | Entry Point |
+| :--- | :--- | :--- |
+| **Desktop App** | Python 3, Tkinter, `ttk`, `keyword`, `datetime` | `SnipText_Pro.py` |
+| **Web App** | HTML5, CSS3, Vanilla JavaScript | `index.html`, `styles.css`, `app.js` |
+| **Packaging** | PyInstaller (`SnipTextPro.spec`) + `icon.ico` | `dist/SnipTextPro.exe` |
 
 ---
 
 ## ⚙️ Theme Palette Specifications
 
-| Token | Light Mode Color | Dark Mode Color | Description |
+| Token | Light Mode | Dark Mode | Description |
 | :--- | :--- | :--- | :--- |
-| **Workspace Base** | `#f0f0f0` | `#202020` | Frame structure background |
+| **Workspace Base** | `#f0f0f0` | `#202020` | Frame layout background |
 | **Widget Canvas** | `#ffffff` | `#111111` | Text editing area background |
-| **Separators/Borders**| `#dcdcdc` | `#333333` | Panel outline borders |
-| **Main Text** | `#000000` | `#e0e0e0` | Editor content text color |
-| **Muted Text** | `#555555` | `#888888` | Status bar and descriptive text |
-| **Theme Accent** | `#007acc` | `#107c41` | Caret highlighting & search focus |
-| **Caret Insertion** | `#000000` | `#ffffff` | Blinking cursor point |
-| **Syntax Keyword** | `#0000ff` | `#569cd6` | Highlighted syntax color |
+| **Borders** | `#dcdcdc` | `#333333` | Panel outline borders |
+| **Main Text** | `#000000` | `#e0e0e0` | Editor content text |
+| **Muted Text** | `#555555` | `#888888` | Status bar & labels |
+| **Accent** | `#007acc` | `#107c41` | Search & focus highlight |
+| **Caret** | `#000000` | `#ffffff` | Cursor color |
+| **Syntax Keyword** | `#0000ff` | `#569cd6` | Python keywords |
 
 ---
 
-## 🚀 Getting Started
+## 🎹 Controls & Navigation
 
-### Prerequisites
-
-Since SnipText Pro relies entirely on the Python Standard Library, there are **no external packages** to install. You only need Python 3.x.
-
-#### Windows
-Python installations on Windows include Tkinter by default.
-
-#### macOS
-If not already installed, you can install Python and Tkinter via Homebrew:
-```bash
-brew install python
-```
-
-#### Linux (Debian/Ubuntu)
-Install Tkinter alongside Python:
-```bash
-sudo apt-get install python3-tk
-```
+*   **Open Workspace Folder**: Click `📁 Open Workspace Folder` in the sidebar.
+*   **Open a File**: Double-click any file in the sidebar, or click `📂 Open File`.
+*   **Close a Tab**: Double-click the tab header (desktop) or click `×` (web).
+*   **Right-Click Menu**: Quick access to Cut, Copy, Paste, and Find inside the editor.
+*   **Find & Highlight**: Click `🔍 Find`, enter a query, and click **Find All**.
+*   **Toggle Theme**: Click `🌓 Theme` in the top-right corner.
 
 ---
 
-### How to Run
+## 📄 Project Files
 
-Clone or download the project directory, open your terminal/command prompt inside the folder, and execute:
-
-```bash
-python SnipText_Pro.py
-```
-
----
-
-### 📦 Compiling to a Standalone Executable (.exe)
-
-This project is configured with a PyInstaller `.spec` configuration file (`SnipTextPro.spec`), allowing you to compile it into a single, standalone executable for Windows.
-
-1.  First, install PyInstaller:
-    ```bash
-    pip install pyinstaller
-    ```
-2.  Build the project using the preconfigured spec file:
-    ```bash
-    pyinstaller SnipTextPro.spec
-    ```
-3.  Once the build is complete, you will find the standalone executable in the `dist` directory. (Note: PyInstaller will build intermediates in the `build` directory, and output the compiled bundle to `dist`).
-
----
-
-## 🎹 Navigation & Controls
-
-*   **Open Workspace Folder**: Click `📁 Open Workspace Folder` at the top of the sidebar.
-*   **Open a File**: Double-click any file in the Sidebar Explorer, or click `📂 Open File` on the toolbar.
-*   **Close a Tab**: Double-click the tab's header in the tab bar.
-*   **Right-Click Menu**: Access Cut, Copy, Paste, and Find tools directly within the editor.
-*   **Highlight Search Word**: Click `🔍 Find` on the toolbar (or in the context menu), type your word, and click **Find All**. Click anywhere inside the document to clear highlighting.
+*   `SnipText_Pro.py` — Desktop application source code
+*   `SnipTextPro.spec` — PyInstaller build configuration
+*   `icon.ico` — Application icon
+*   `index.html`, `styles.css`, `app.js` — Web application files
+*   `sniptext_pro_full_test.mp4` — Automated feature test recording
+*   `README.md` — Project documentation

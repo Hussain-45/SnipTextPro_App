@@ -77,43 +77,50 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function highlightPython(text, searchWord = '') {
         if (!text) return '&nbsp;';
-        
-        let escaped = escapeHTML(text);
-        
-        // 1. Highlight Strings ("..." and '...')
-        escaped = escaped.replace(/(&quot;[^\n]*?&quot;|&#039;[^\n]*?&#039;)/g, '<span class="token-string">$1</span>');
-        
-        // 2. Highlight Comments (#...)
-        // We match comments while avoiding matching inside already highlighted HTML tags
-        escaped = escaped.replace(/(^|[^"'])#([^\n]*)/g, '$1<span class="token-comment">#$2</span>');
-        
-        // 3. Highlight Numbers
-        escaped = escaped.replace(/\b(\d+(?:\.\d+)?)\b/g, '<span class="token-number">$1</span>');
 
-        // 4. Highlight Python Keywords
-        pythonKeywords.forEach(kw => {
-            const regex = new RegExp(`\\b${kw}\\b`, 'g');
-            escaped = escaped.replace(regex, `<span class="token-keyword">${kw}</span>`);
-        });
+        const keywordSet = new Set(pythonKeywords);
+        const builtinSet = new Set(pythonBuiltins);
+        const tokenRegex = /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|(#[^\n]*)|\b(def|class)(\s+)(\w+)\b|\b(\d+(?:\.\d+)?)\b|\b([A-Za-z_]\w*)\b/g;
 
-        // 5. Highlight Python Built-in functions
-        pythonBuiltins.forEach(bi => {
-            const regex = new RegExp(`\\b${bi}\\b`, 'g');
-            escaped = escaped.replace(regex, `<span class="token-builtin">${bi}</span>`);
-        });
-        
-        // 6. Highlight function and class declarations
-        escaped = escaped.replace(/\b(def|class)\s+(\w+)\b/g, '$1 <span class="token-def">$2</span>');
+        let result = '';
+        let lastIndex = 0;
+        let match;
 
-        // 7. Highlight Search Occurrences
+        while ((match = tokenRegex.exec(text)) !== null) {
+            result += escapeHTML(text.slice(lastIndex, match.index));
+            if (match[1]) {
+                result += `<span class="token-string">${escapeHTML(match[1])}</span>`;
+            } else if (match[2]) {
+                result += `<span class="token-comment">${escapeHTML(match[2])}</span>`;
+            } else if (match[3]) {
+                result += `<span class="token-keyword">${escapeHTML(match[3])}</span>${escapeHTML(match[4])}<span class="token-def">${escapeHTML(match[5])}</span>`;
+            } else if (match[6]) {
+                result += `<span class="token-number">${escapeHTML(match[6])}</span>`;
+            } else if (match[7]) {
+                const word = match[7];
+                if (keywordSet.has(word)) {
+                    result += `<span class="token-keyword">${escapeHTML(word)}</span>`;
+                } else if (builtinSet.has(word)) {
+                    result += `<span class="token-builtin">${escapeHTML(word)}</span>`;
+                } else {
+                    result += escapeHTML(word);
+                }
+            }
+            lastIndex = tokenRegex.lastIndex;
+        }
+        result += escapeHTML(text.slice(lastIndex));
+
         if (searchWord) {
-            // Escape search word for regex
-            const escapedWord = searchWord.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
+            const escapedWord = escapeHTML(searchWord).replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
             const searchRegex = new RegExp(`(${escapedWord})`, 'gi');
-            escaped = escaped.replace(searchRegex, '<span class="token-found">$1</span>');
+            // Only replace inside text nodes (outside HTML tags)
+            result = result.replace(/(<[^>]+>)|([^<]+)/g, (m, tag, textNode) => {
+                if (tag) return tag;
+                return textNode.replace(searchRegex, '<span class="token-found">$1</span>');
+            });
         }
 
-        return escaped;
+        return result;
     }
 
     function updateHighlighting() {
